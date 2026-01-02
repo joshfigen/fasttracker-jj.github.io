@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fasttracker Timer</title>
+  <style>
+    :root {
+      --bg: #0b1021;
+      --panel: #131a33;
+      --accent: #28d8a1;
+      --text: #e6edff;
+      --muted: #9fb2d6;
+      --danger: #ff5f5f;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 30% 20%, rgba(40, 216, 161, 0.15), transparent 35%),
+                  radial-gradient(circle at 70% 80%, rgba(255, 95, 95, 0.12), transparent 35%),
+                  var(--bg);
+      color: var(--text);
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    .app {
+      width: min(520px, 90vw);
+      background: var(--panel);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 15px 60px rgba(0, 0, 0, 0.35);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .app::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(120deg, rgba(40, 216, 161, 0.07), rgba(255, 255, 255, 0));
+      pointer-events: none;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    p {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .timer {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: clamp(44px, 7vw, 64px);
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+      margin-bottom: 22px;
+    }
+
+    .status {
+      color: var(--muted);
+      font-size: 13px;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 12px;
+    }
+
+    button {
+      border: none;
+      cursor: pointer;
+      padding: 14px 16px;
+      border-radius: 12px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+      color: var(--bg);
+      background: var(--text);
+      transition: transform 150ms ease, box-shadow 150ms ease, background 150ms ease, color 150ms ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+
+    .primary {
+      background: linear-gradient(135deg, var(--accent), #1aa77c);
+      color: #0a0f1e;
+    }
+
+    .secondary {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .danger {
+      background: linear-gradient(135deg, var(--danger), #ff7f7f);
+      color: #150a0a;
+    }
+
+    @media (max-width: 480px) {
+      .app {
+        padding: 22px;
+      }
+
+      .controls {
+        grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>Fasttracker</h1>
+    <p>Start the tracker to time your focus sessions. Pause anytime; reset to start fresh.</p>
+
+    <div class="timer" aria-live="polite" aria-atomic="true">
+      <span id="time">00:00.0</span>
+      <span class="status" id="status">Idle</span>
+    </div>
+
+    <div class="controls">
+      <button id="start" class="primary">Start</button>
+      <button id="pause" class="secondary">Pause</button>
+      <button id="reset" class="danger">Reset</button>
+    </div>
+  </main>
+
+  <script>
+    const timeEl = document.getElementById("time");
+    const statusEl = document.getElementById("status");
+    const startBtn = document.getElementById("start");
+    const pauseBtn = document.getElementById("pause");
+    const resetBtn = document.getElementById("reset");
+
+    let startTimestamp = null;
+    let elapsed = 0;
+    let timerId = null;
+
+    function format(ms) {
+      const totalSeconds = ms / 1000;
+      const days = Math.floor(totalSeconds / 86400);
+      const hours = Math.floor((totalSeconds % 86400) / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = Math.floor(totalSeconds % 60);
+      const tenths = Math.floor((ms % 1000) / 100);
+      const dd = String(days);
+      const hh = String(hours).padStart(2, "0");
+      const mm = String(minutes).padStart(2, "0");
+      const ss = String(seconds).padStart(2, "0");
+      return `${dd}d ${hh}:${mm}:${ss}.${tenths}`;
+    }
+
+    function setStatus(label) {
+      statusEl.textContent = label;
+    }
+
+    function update() {
+      if (!startTimestamp) return;
+      const now = performance.now();
+      const ms = elapsed + (now - startTimestamp);
+      timeEl.textContent = format(ms);
+    }
+
+    function start() {
+      if (timerId) return;
+      startTimestamp = performance.now();
+      timerId = requestAnimationFrame(tick);
+      setStatus("Running");
+    }
+
+    function pause() {
+      if (!timerId) return;
+      cancelAnimationFrame(timerId);
+      timerId = null;
+      elapsed += performance.now() - startTimestamp;
+      startTimestamp = null;
+      setStatus("Paused");
+    }
+
+    function reset() {
+      cancelAnimationFrame(timerId);
+      timerId = null;
+      startTimestamp = null;
+      elapsed = 0;
+      timeEl.textContent = "00:00.0";
+      setStatus("Idle");
+    }
+
+    function tick() {
+      update();
+      timerId = requestAnimationFrame(tick);
+    }
+
+    startBtn.addEventListener("click", start);
+    pauseBtn.addEventListener("click", pause);
+    resetBtn.addEventListener("click", reset);
+
+    document.addEventListener("keydown", (event) => {
+      if (event.code === "Space") {
+        event.preventDefault();
+        if (timerId) {
+          pause();
+        } else {
+          start();
+        }
+      }
+      if (event.code === "KeyR") {
+        reset();
+      }
+    });
+  </script>
+</body>
+</html>
